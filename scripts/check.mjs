@@ -1,13 +1,13 @@
 // Checks every configured monitor, appends the result to history and writes
 // scripts/.results.json for the incident step.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { connect } from 'node:net';
 import { promisify } from 'node:util';
 import { due, endpoint, peerCertificate } from './lib/cert.mjs';
 import { loadConfig, redact, statusMatches } from './lib/config.mjs';
 import { appendResult } from './lib/history.mjs';
+import { readJson, writeJson } from './lib/json.mjs';
 
 // Opens a TCP connection and times how long the handshake took. With a
 // keyword set it also waits for the first chunk the server sends, which is
@@ -174,14 +174,14 @@ for (const [index, result] of results.entries()) {
   );
 }
 
-writeFileSync(new URL('.results.json', import.meta.url), JSON.stringify(results, null, 2));
+writeJson(new URL('.results.json', import.meta.url), results);
 
 // Certificates are looked at on their own schedule: the handshake is cheap but
 // not free, and nothing about an expiry moves in five minutes. A probe that
 // fails is left for next time rather than reported — the monitor itself already
 // says whether the host is answering.
 if (certWarnDays > 0) {
-  const certs = existsSync(CERTS_FILE) ? JSON.parse(readFileSync(CERTS_FILE, 'utf8')) : {};
+  const certs = readJson(CERTS_FILE, {});
   const now = new Date();
   let looked = 0;
 
@@ -204,6 +204,6 @@ if (certWarnDays > 0) {
   for (const slug of Object.keys(certs)) if (!known.has(slug)) delete certs[slug];
 
   if (looked || Object.keys(certs).length) {
-    writeFileSync(CERTS_FILE, `${JSON.stringify(certs, null, 2)}\n`);
+    writeJson(CERTS_FILE, certs);
   }
 }

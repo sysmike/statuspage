@@ -186,9 +186,12 @@ function language(value) {
 export function loadConfig(varsJson, secretsJson) {
   const vars = JSON.parse(varsJson || '{}');
   const secrets = JSON.parse(secretsJson || '{}');
+  // Monitors, groups and notification targets can each be either, and a secret
+  // wins over a variable of the same name.
+  const entries = Object.entries({ ...vars, ...secrets });
   const monitors = [];
 
-  for (const [name, raw] of Object.entries({ ...vars, ...secrets })) {
+  for (const [name, raw] of entries) {
     if (!name.startsWith(MONITOR_PREFIX)) continue;
     const parsed = parseValue(name, raw);
     if (!parsed) continue;
@@ -228,7 +231,7 @@ export function loadConfig(varsJson, secretsJson) {
 
   // GROUP_<NAME> sets where one group sits: a bare number, or JSON with order.
   const groups = {};
-  for (const [name, raw] of Object.entries({ ...vars, ...secrets })) {
+  for (const [name, raw] of entries) {
     if (!name.startsWith(GROUP_PREFIX)) continue;
     const value = raw.trim();
     if (!value) continue;
@@ -243,7 +246,7 @@ export function loadConfig(varsJson, secretsJson) {
   // NOTIFY_<NAME> is a webhook URL, or JSON when the kind cannot be read off
   // the URL — a self-hosted Mattermost — or when only some events are wanted.
   const notifications = [];
-  for (const [name, raw] of Object.entries({ ...vars, ...secrets })) {
+  for (const [name, raw] of entries) {
     if (!name.startsWith(NOTIFY_PREFIX)) continue;
     const parsed = parseValue(name, raw);
     if (!parsed) continue;
@@ -331,8 +334,13 @@ export function loadConfig(varsJson, secretsJson) {
   const staleAfter = Math.max(0, Number(vars.STALE_AFTER ?? 30));
   if (!Number.isFinite(staleAfter)) throw new Error('Variable STALE_AFTER is not a number');
 
+  // Not a number would compare false against every count of failures, and no
+  // outage would ever open an issue.
+  const threshold = Number(vars.INCIDENT_THRESHOLD || 2);
+  if (!Number.isFinite(threshold)) throw new Error('Variable INCIDENT_THRESHOLD is not a number');
+
   const incidents = {
-    threshold: Number(vars.INCIDENT_THRESHOLD || 2),
+    threshold,
     labels: labels.length ? labels : DEFAULT_INCIDENT_LABELS,
     // Must match the label on the maintenance form's monitors field, which is
     // what GitHub turns into the heading this is looked for under.

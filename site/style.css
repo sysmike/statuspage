@@ -611,35 +611,6 @@ main.shell {
   transform: translateY(-7px);
 }
 
-.toggle-chart {
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.toggle-chart:hover {
-  color: var(--text);
-}
-
-.toggle-chart svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  transition: transform 0.15s;
-}
-
-.toggle-chart[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-
 .chart {
   margin-top: 12px;
 }

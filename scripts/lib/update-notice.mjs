@@ -3,14 +3,13 @@
 // finds it again: one issue for as long as something waits, edited when a
 // newer update takes its place and closed once one is applied.
 
+import { server } from './github.mjs';
 import { findWorkflowIssue } from './issues.mjs';
 
 export const UPDATE_MARKER = '<!-- sync:update -->';
 
-const server = () => process.env.GITHUB_SERVER_URL || 'https://github.com';
-
 export function commitLink(upstream, sha) {
-  return `[${upstream}@${sha.slice(0, 7)}](${server()}/${upstream}/commit/${sha})`;
+  return `[${upstream}@${sha.slice(0, 7)}](${server}/${upstream}/commit/${sha})`;
 }
 
 export function noticeBody({ t, upstream, sha, syncUrl }) {

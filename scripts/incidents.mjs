@@ -4,12 +4,12 @@
 // Issues carry a `<!-- monitor:<slug> -->` marker so runs stay stateless-safe,
 // and history/state.json remembers how long the current state has lasted.
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { load } from '../site/lang/i18n.mjs';
 import { warning } from './lib/cert.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { api, ensureLabel, repo } from './lib/github.mjs';
+import { api, closeIssue, ensureLabel, repo } from './lib/github.mjs';
 import {
   MAINTENANCE_LABEL,
   affectedMonitors,
@@ -21,6 +21,7 @@ import {
   stripMarker,
   windowStart,
 } from './lib/issues.mjs';
+import { readJson, writeJson } from './lib/json.mjs';
 import { notify } from './lib/notify.mjs';
 import { dayKeys, liveMonitor } from './lib/summary.mjs';
 
@@ -42,10 +43,6 @@ const COMMENT_LENGTH = 800;
 // requests the one time it changes.
 const COMMENT_PAGE = 100;
 const COMMENT_PAGES = 3;
-
-function readJson(file, fallback) {
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
-}
 
 const { incidents: settings, monitors, notifications, site, certWarnDays } = loadConfig(
   process.env.CONFIG_VARS,
@@ -160,20 +157,10 @@ for (const result of results) {
 
   if (!down && issue) {
     const since = previous.status === 'down' ? previous.since : issue.created_at;
-    await api(`/repos/${repo}/issues/${issue.number}/comments`, {
-      method: 'POST',
-      body: {
-        body: t('issue.recovered', {
-          duration: duration(since, result.timestamp),
-          code: result.code,
-          ms: result.ms,
-        }),
-      },
-    });
-    await api(`/repos/${repo}/issues/${issue.number}`, {
-      method: 'PATCH',
-      body: { state: 'closed', state_reason: 'completed' },
-    });
+    await closeIssue(
+      issue.number,
+      t('issue.recovered', { duration: duration(since, result.timestamp), code: result.code, ms: result.ms }),
+    );
     console.log(`closed #${issue.number} for ${result.slug}`);
     await notify(
       notifications,
@@ -202,7 +189,7 @@ for (const result of results) {
   };
 }
 
-writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
+writeJson(STATE_FILE, state);
 
 // Snapshot of recent incidents so the site builds without further API calls.
 const recent = (
@@ -216,7 +203,8 @@ const recent = (
 // keeps the comments from the previous snapshot. A quiet run therefore costs
 // no extra requests at all. That count includes comments the page will not
 // show, so it is kept apart from the one the page does, as `seenComments`.
-const previous = new Map(readJson(INCIDENTS_FILE, []).map((entry) => [entry.number, entry]));
+const lastSnapshot = readJson(INCIDENTS_FILE, []);
+const previous = new Map(lastSnapshot.map((entry) => [entry.number, entry]));
 
 async function commentsFor(issue) {
   if (!issue.comments) return { count: 0, comments: [] };
@@ -255,35 +243,31 @@ async function snapshotOf(issues) {
     if (!issue.pull_request) comments.set(issue.number, await commentsFor(issue));
   }
 
-  return JSON.stringify(
-    issues
-      .filter((issue) => !issue.pull_request)
-      .map((issue) => {
-        const maintenance = isMaintenance(issue);
-        return {
-          number: issue.number,
-          title: issue.title,
-          url: issue.html_url,
-          state: issue.state,
-          createdAt: issue.created_at,
-          closedAt: issue.closed_at,
-          labels: issue.labels.map((label) => label.name),
-          monitor: markedMonitor(issue.body),
-          monitors: affectedMonitors(issue.body, monitors, settings.monitorsHeading),
-          // Only planned work has a window worth reading; an outage started when
-          // it started.
-          startsAt: maintenance ? windowStart(issue.body, settings.windowHeading) : null,
-          // The page renders this itself so a reader never has to leave for GitHub.
-          body: stripMarker(issue.body).trim().slice(0, 2000),
-          maintenance,
-          commentCount: comments.get(issue.number)?.count ?? 0,
-          seenComments: issue.comments,
-          comments: comments.get(issue.number)?.comments ?? [],
-        };
-      }),
-    null,
-    2,
-  );
+  return issues
+    .filter((issue) => !issue.pull_request)
+    .map((issue) => {
+      const maintenance = isMaintenance(issue);
+      return {
+        number: issue.number,
+        title: issue.title,
+        url: issue.html_url,
+        state: issue.state,
+        createdAt: issue.created_at,
+        closedAt: issue.closed_at,
+        labels: issue.labels.map((label) => label.name),
+        monitor: markedMonitor(issue.body),
+        monitors: affectedMonitors(issue.body, monitors, settings.monitorsHeading),
+        // Only planned work has a window worth reading; an outage started when
+        // it started.
+        startsAt: maintenance ? windowStart(issue.body, settings.windowHeading) : null,
+        // The page renders this itself so a reader never has to leave for GitHub.
+        body: stripMarker(issue.body).trim().slice(0, 2000),
+        maintenance,
+        commentCount: comments.get(issue.number)?.count ?? 0,
+        seenComments: issue.comments,
+        comments: comments.get(issue.number)?.comments ?? [],
+      };
+    });
 }
 
 // The same listing that can come back empty above can here, and a snapshot made
@@ -302,7 +286,7 @@ if (missing.length) {
   );
 }
 const snapshot = missing.length
-  ? JSON.stringify(readJson(INCIDENTS_FILE, []), null, 2)
+  ? lastSnapshot
   : await snapshotOf([
       ...opened.filter((issue) => !listed.has(issue.number)).reverse(),
       ...recent,
@@ -310,8 +294,8 @@ const snapshot = missing.length
 
 // An incident opened or closed by hand, planned maintenance included, changes
 // what the page shows just as much as a monitor going down does.
-if (snapshot !== JSON.stringify(readJson(INCIDENTS_FILE, []), null, 2)) changed = true;
-writeFileSync(INCIDENTS_FILE, `${snapshot}\n`);
+if (JSON.stringify(snapshot) !== JSON.stringify(lastSnapshot)) changed = true;
+writeJson(INCIDENTS_FILE, snapshot);
 
 // The deployed page fetches this file straight from the repository, so the
 // numbers refresh between deployments instead of freezing at build time. It
@@ -319,30 +303,23 @@ writeFileSync(INCIDENTS_FILE, `${snapshot}\n`);
 // rows. The rest of the history, and the response time chart, come from the
 // build.
 const keys = dayKeys(90);
-writeFileSync(
-  LIVE_FILE,
-  `${JSON.stringify(
-    {
-      generatedAt: new Date().toISOString(),
-      monitors: Object.fromEntries(
-        results.map((result) => [
-          result.slug,
-          {
-            status: result.status,
-            lastCheck: result.timestamp,
-            lastMs: result.ms,
-            lastCode: result.code,
-            since: state[result.slug]?.since ?? null,
-            ...liveMonitor(result.slug, keys),
-          },
-        ]),
-      ),
-      incidents: JSON.parse(snapshot).slice(0, 20),
-    },
-    null,
-    2,
-  )}\n`,
-);
+writeJson(LIVE_FILE, {
+  generatedAt: new Date().toISOString(),
+  monitors: Object.fromEntries(
+    results.map((result) => [
+      result.slug,
+      {
+        status: result.status,
+        lastCheck: result.timestamp,
+        lastMs: result.ms,
+        lastCode: result.code,
+        since: state[result.slug]?.since ?? null,
+        ...liveMonitor(result.slug, keys),
+      },
+    ]),
+  ),
+  incidents: snapshot.slice(0, 20),
+});
 
 // An expiry is the one outage that can be announced before it happens. The
 // warning steps down — a fortnight out, then a week, then three days, then one
@@ -374,7 +351,7 @@ for (const monitor of monitors) {
   certsChanged = true;
   console.log(`certificate for ${monitor.slug} expires in ${due.days} day(s)`);
 }
-if (certsChanged) writeFileSync(CERTS_FILE, `${JSON.stringify(certs, null, 2)}\n`);
+if (certsChanged) writeJson(CERTS_FILE, certs);
 
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);

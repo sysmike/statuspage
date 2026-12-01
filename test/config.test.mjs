@@ -148,6 +148,10 @@ test('incident settings fall back', () => {
   });
 });
 
+test('a threshold that is not a number is refused rather than never reached', () => {
+  assert.throws(() => loadConfig(vars({ INCIDENT_THRESHOLD: 'two' })), /INCIDENT_THRESHOLD is not a number/);
+});
+
 test('statusMatches understands codes, classes, ranges and lists', () => {
   assert.equal(statusMatches(200, '2xx'), true);
   assert.equal(statusMatches(304, '2xx'), false);

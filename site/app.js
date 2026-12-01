@@ -1,4 +1,5 @@
 import { english, load } from './lang/i18n.mjs';
+import { overall } from './overall.mjs';
 
 // The page speaks one language, named on the document by the build. English
 // stands in until the dictionary for it has loaded, which happens alongside the
@@ -45,6 +46,31 @@ const svg = (tag, attrs = {}) => {
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   return node;
 };
+
+const link = (href, text) => {
+  const node = el('a', null, text);
+  node.href = href;
+  node.rel = 'noopener';
+  return node;
+};
+
+// What a monitor's state is drawn in, set where the element and everything in
+// it can pick it up. A monitor that has never been checked gets a hollow dot.
+const tint = (node, monitor) => node.style.setProperty('--status', `var(--${monitor.status})`);
+const dot = (monitor) => el('span', monitor.status === 'none' ? 'dot is-idle' : 'dot');
+
+// Planned work keeps its own look whether or not it is over; an outage is open
+// or resolved.
+const incidentState = (incident) =>
+  incident.maintenance ? 'maintenance' : incident.state === 'open' ? 'open' : 'resolved';
+
+// Dialogs open from the address, so a link to one works and Back closes it.
+// Asking for the one already in the address changes nothing there, so it is
+// shown directly.
+function navigate(hash, show) {
+  if (location.hash === hash) show();
+  else location.hash = hash;
+}
 
 // Two different questions, answered separately. Which language the page speaks
 // is the page's own — its labels are written in one, and times that disagree
@@ -254,11 +280,7 @@ const chartCache = new Map();
 // Rows are click targets rather than links: on a status page the interesting
 // destination is the history, not the monitored site.
 function makeOpener(element, monitor) {
-  const open = () => {
-    const hash = `#/${monitor.slug}`;
-    if (location.hash === hash) openDetail(monitor.slug);
-    else location.hash = hash;
-  };
+  const open = () => navigate(`#/${monitor.slug}`, () => openDetail(monitor.slug));
   element.tabIndex = 0;
   element.setAttribute('role', 'button');
   element.addEventListener('click', open);
@@ -300,7 +322,7 @@ function commentCount(count) {
 
 // One entry of the timeline: when it happened, what happened, and how it went.
 function renderIncidentItem(incident, active = false) {
-  const state = incident.maintenance ? 'maintenance' : incident.state === 'open' ? 'open' : 'resolved';
+  const state = incidentState(incident);
   const item = el('li', active ? 'event is-active' : 'event');
   item.dataset.state = state;
 
@@ -321,11 +343,9 @@ function renderIncidentItem(incident, active = false) {
 
   const title = el('button', 'incident-title', incident.title);
   title.type = 'button';
-  title.addEventListener('click', () => {
-    const hash = `#/incident/${incident.number}`;
-    if (location.hash === hash) openIncident(incident.number);
-    else location.hash = hash;
-  });
+  title.addEventListener('click', () =>
+    navigate(`#/incident/${incident.number}`, () => openIncident(incident.number)),
+  );
   // The count belongs to the title, not to the state line below it.
   const heading = el('div', 'incident-heading');
   heading.append(title);
@@ -367,15 +387,9 @@ function inline(target, text) {
     if (match.index > last) target.append(text.slice(last, match.index));
     const [, label, href, bare, bold, code] = match;
     if (href) {
-      const link = el('a', null, label);
-      link.href = href;
-      link.rel = 'noopener';
-      target.append(link);
+      target.append(link(href, label));
     } else if (bare) {
-      const link = el('a', null, bare.replace(/^https?:\/\//, ''));
-      link.href = bare;
-      link.rel = 'noopener';
-      target.append(link);
+      target.append(link(bare, bare.replace(/^https?:\/\//, '')));
     } else if (bold) {
       target.append(el('strong', null, bold));
     } else {
@@ -473,7 +487,7 @@ function openIncident(number) {
   if (!incident) return;
 
   detailBody.replaceChildren();
-  const state = incident.maintenance ? 'maintenance' : incident.state === 'open' ? 'open' : 'resolved';
+  const state = incidentState(incident);
   const head = el('h2', 'detail-head');
   head.id = 'detail-title';
   head.append(el('span', null, incident.title));
@@ -501,7 +515,7 @@ function openIncident(number) {
     for (const monitor of affected) {
       const chip = el('button', 'chip', monitor.name);
       chip.type = 'button';
-      chip.style.setProperty('--status', `var(--${monitor.status === 'none' ? 'none' : monitor.status})`);
+      tint(chip, monitor);
       chip.addEventListener('click', () => {
         location.hash = `#/${monitor.slug}`;
       });
@@ -521,11 +535,9 @@ function openIncident(number) {
   renderComments(incident);
 
   const footer = el('p', 'detail-meta detail-source');
-  const link = el('a', null, t('incident.issueLink', { number: incident.number }));
-  link.href = incident.url;
-  link.rel = 'noopener';
-  link.target = '_blank';
-  footer.append(link);
+  const issue = link(incident.url, t('incident.issueLink', { number: incident.number }));
+  issue.target = '_blank';
+  footer.append(issue);
   detailBody.append(footer);
 
   if (!dialog.open) dialog.showModal();
@@ -539,8 +551,8 @@ async function openDetail(slug) {
   // The dialog is named by this heading, so it announces what opened.
   const head = el('h2', 'detail-head');
   head.id = 'detail-title';
-  head.style.setProperty('--status', `var(--${monitor.status === 'none' ? 'none' : monitor.status})`);
-  head.append(el('span', monitor.status === 'none' ? 'dot is-idle' : 'dot'), el('span', null, monitor.name));
+  tint(head, monitor);
+  head.append(dot(monitor), el('span', null, monitor.name));
   detailBody.append(head);
 
   const meta = el('p', 'detail-meta');
@@ -548,11 +560,7 @@ async function openDetail(slug) {
   if (monitor.since) meta.append(el('span', null, ` ${t('detail.since', { date: formatDate(monitor.since) })}`));
   if (monitor.group) meta.append(el('span', null, ` · ${monitor.group}`));
   if (monitor.url) {
-    meta.append(el('span', null, ' · '));
-    const link = el('a', null, monitor.url.replace(/^https?:\/\//, ''));
-    link.href = monitor.url;
-    link.rel = 'noopener';
-    meta.append(link);
+    meta.append(el('span', null, ' · '), link(monitor.url, monitor.url.replace(/^https?:\/\//, '')));
   }
   detailBody.append(meta);
   if (monitor.description) detailBody.append(el('p', 'detail-meta', monitor.description));
@@ -743,8 +751,8 @@ function fillPendingStrips() {
 
 function renderRow(monitor) {
   const row = el('div', 'row');
-  row.style.setProperty('--status', `var(--${monitor.status === 'none' ? 'none' : monitor.status})`);
-  row.append(el('span', monitor.status === 'none' ? 'dot is-idle' : 'dot'), el('span', 'row-name', monitor.name));
+  tint(row, monitor);
+  row.append(dot(monitor), el('span', 'row-name', monitor.name));
 
   // How much room the strip gets depends on the name, status and figure beside
   // it, which is only known once the row is laid out. It is filled afterwards
@@ -807,17 +815,6 @@ function isStale(at) {
   return Date.now() - new Date(at) > data.staleAfter * 60000;
 }
 
-// The build works this out too, for the snapshot it writes; the two have to
-// agree or the banner would change on the first refresh. See scripts/build.mjs.
-function computeOverall(monitors) {
-  const active = monitors.filter((monitor) => monitor.status !== 'none');
-  if (active.some((monitor) => monitor.status === 'down')) {
-    return active.every((monitor) => monitor.status === 'down') ? 'down' : 'partial';
-  }
-  if (active.some((monitor) => monitor.status === 'degraded')) return 'degraded';
-  return active.length ? 'up' : 'none';
-}
-
 // live.json carries only the newest day rows. They replace the ones the build
 // shipped, a day that turned over since is appended, and the window keeps its
 // length, so the strip stays current between deployments.
@@ -852,7 +849,7 @@ async function refresh() {
     }
     data.incidents = live.incidents ?? data.incidents;
     data.generatedAt = live.generatedAt;
-    data.overall = computeOverall(data.monitors);
+    data.overall = overall(data.monitors);
     render();
   } catch {
     // offline, rate limited or blocked: keep what the build gave us
@@ -938,13 +935,25 @@ function render() {
   renderMonitors();
 }
 
+// A reader's choice of theme is remembered where the browser allows it. Where
+// it does not — storage blocked, or a private window that refuses it — reading
+// it throws, and the page has to work on without it.
 const root = document.documentElement;
-const stored = localStorage.getItem('theme');
+let stored = null;
+try {
+  stored = localStorage.getItem('theme');
+} catch {
+  // nothing remembered
+}
 if (stored) root.dataset.theme = stored;
 document.getElementById('theme-toggle').addEventListener('click', () => {
   const dark = getComputedStyle(root).colorScheme === 'dark';
   root.dataset.theme = dark ? 'light' : 'dark';
-  localStorage.setItem('theme', root.dataset.theme);
+  try {
+    localStorage.setItem('theme', root.dataset.theme);
+  } catch {
+    // kept for this visit only
+  }
 });
 
 addEventListener('scroll', hideTooltip, { passive: true });
@@ -967,9 +976,7 @@ try {
   if (!stored && data.site.theme !== 'auto') root.dataset.theme = data.site.theme;
   render();
   syncDialog();
-  setInterval(() => {
-    renderBanner();
-  }, 30000);
+  setInterval(renderBanner, 30000);
   refresh();
   setInterval(refresh, 60000);
   addEventListener('visibilitychange', () => {

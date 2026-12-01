@@ -1,13 +1,15 @@
 // Builds the static site into _site/: the page shell plus the JSON the page
 // fetches at runtime.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from '../site/lang/i18n.mjs';
+import { overall } from '../site/overall.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { atom } from './lib/feed.mjs';
 import { RAW_DAYS, readDaily, readRaw } from './lib/history.mjs';
+import { readJson } from './lib/json.mjs';
 import { stamp } from './lib/shell.mjs';
 import { dayKeys, dayViews, uptimeWindows } from './lib/summary.mjs';
 
@@ -15,18 +17,16 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT = join(ROOT, '_site');
 const DAYS = 90;
 
-function readJson(file, fallback) {
-  const path = join(ROOT, file);
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : fallback;
-}
+// Empty outside Actions, where the links that need it are left out.
+const repository = process.env.GITHUB_REPOSITORY || '';
 
 const { site, groups, monitors, incidents: incidentSettings, staleAfter, certWarnDays } = loadConfig(
   process.env.CONFIG_VARS,
   process.env.CONFIG_SECRETS,
 );
-const state = readJson('history/state.json', {});
-const certs = readJson('history/certs.json', {});
-const incidents = readJson('history/incidents.json', []);
+const state = readJson(join(ROOT, 'history/state.json'), {});
+const certs = readJson(join(ROOT, 'history/certs.json'), {});
+const incidents = readJson(join(ROOT, 'history/incidents.json'), []);
 const keys = dayKeys(DAYS);
 
 rmSync(OUT, { recursive: true, force: true });
@@ -35,8 +35,7 @@ cpSync(join(ROOT, 'site'), OUT, { recursive: true });
 
 // The default Pages address stands in when SITE_URL is unset, which is right
 // until a custom domain is put in front of it.
-const owner = (process.env.GITHUB_REPOSITORY || '').split('/')[0];
-const repoName = (process.env.GITHUB_REPOSITORY || '').split('/')[1] || '';
+const [owner, repoName = ''] = repository.split('/');
 const pagesUrl = owner
   ? `https://${owner}.github.io${repoName.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : `/${repoName}`}`
   : '';
@@ -57,7 +56,7 @@ writeFileSync(
     dir: i18n.dir,
     t: i18n.t,
     description: site.description,
-    url: site.url || pagesUrl,
+    url: siteBase,
     // A logo is the only picture this page has. Resolved against the site's own
     // address, because a card is built somewhere else entirely and a relative
     // path means nothing there.
@@ -102,31 +101,18 @@ const summaryMonitors = monitors.map((monitor) => {
   };
 });
 
-// The page works this out again whenever it refreshes from live.json, so the
-// two have to agree. See computeOverall in site/app.js.
-const active = summaryMonitors.filter((monitor) => monitor.status !== 'none');
-const overall = active.some((monitor) => monitor.status === 'down')
-  ? active.every((monitor) => monitor.status === 'down')
-    ? 'down'
-    : 'partial'
-  : active.some((monitor) => monitor.status === 'degraded')
-    ? 'degraded'
-    : active.length
-      ? 'up'
-      : 'none';
-
 // Where a reader goes for incidents older than the page lists. Empty outside
 // Actions, where the repository is not known.
-const issuesUrl = process.env.GITHUB_REPOSITORY
-  ? `https://github.com/${process.env.GITHUB_REPOSITORY}/issues?q=${encodeURIComponent(
+const issuesUrl = repository
+  ? `https://github.com/${repository}/issues?q=${encodeURIComponent(
       `is:issue label:${incidentSettings.labels[0]}`,
     )}`
   : null;
 
 // Where the page can read the current state without a redeployment. Empty
 // outside Actions, which keeps a local build self-contained.
-const live = process.env.GITHUB_REPOSITORY
-  ? `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.GITHUB_REF_NAME || 'main'}/history/live.json`
+const live = repository
+  ? `https://raw.githubusercontent.com/${repository}/${process.env.GITHUB_REF_NAME || 'main'}/history/live.json`
   : null;
 
 // What the page reads of the configuration. SITE_SCRIPTS is a build
@@ -144,7 +130,7 @@ writeFileSync(
       monitorsHeading: incidentSettings.monitorsHeading,
       site: published,
       groups,
-      overall,
+      overall: overall(summaryMonitors),
       days: DAYS,
       staleAfter,
       certWarnDays,
@@ -162,7 +148,7 @@ writeFileSync(
   atom({
     title: site.title,
     url: siteBase,
-    repoUrl: process.env.GITHUB_REPOSITORY ? `https://github.com/${process.env.GITHUB_REPOSITORY}` : '',
+    repoUrl: repository ? `https://github.com/${repository}` : '',
     incidents,
     t: i18n.t,
     duration: i18n.duration,

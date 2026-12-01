@@ -9,12 +9,13 @@
     <link rel="stylesheet" href="style.css" />
     <link rel="alternate" type="application/atom+xml" href="feed.xml" />
     <!-- app.js imports these, and the browser would otherwise only find out
-         once it has parsed each one in turn: three requests end to end before
+         once it has parsed each one in turn: one request after another before
          the first byte of status is asked for. Named here, they are fetched
          alongside it instead. The build adds the active language to this list
          when it is not English. -->
     <link rel="modulepreload" href="lang/i18n.mjs" />
     <link rel="modulepreload" href="lang/en.mjs" />
+    <link rel="modulepreload" href="overall.mjs" />
   </head>
   <body>
     <header class="topbar">

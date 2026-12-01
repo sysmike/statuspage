@@ -2,8 +2,14 @@
 // server, so notifications reach a mailbox without a dependency.
 //
 // Covers implicit TLS (smtps://, usually port 465), STARTTLS on a plain
-// connection when the server offers it, AUTH PLAIN and AUTH LOGIN, and a UTF-8
-// body. Anything beyond that — attachments, pipelining, DSN — is out of scope.
+// connection (smtp://, usually port 587), AUTH PLAIN and AUTH LOGIN, and a
+// UTF-8 body. Anything beyond that — attachments, pipelining, DSN — is out of
+// scope.
+//
+// Nothing is sent unencrypted. A plain connection whose server does not offer
+// STARTTLS is given up before the login or the message: anyone on the path
+// can strip the offer from the server's reply, and a client that carried on
+// without it would hand them the password.
 
 import { connect as netConnect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
@@ -134,8 +140,8 @@ export function buildMessage({ from, to, subject, text, date = new Date(), id = 
 
 const randomId = () => `${Date.now()}.${Math.random().toString(36).slice(2)}@stillup`;
 
-// smtp://user:pass@host:port sends on a plain connection, upgrading with
-// STARTTLS where it is offered; smtps:// opens TLS straight away.
+// smtp://user:pass@host:port connects in the clear and upgrades with STARTTLS
+// before anything else is said; smtps:// opens TLS straight away.
 export function parseUrl(url) {
   const parsed = new URL(url);
   const secure = parsed.protocol === 'smtps:';
@@ -186,7 +192,10 @@ export async function sendMail(options, connectors = {}) {
     let reply = await session.command(`EHLO ${client}`, [250]);
     let capabilities = capabilitiesOf(reply);
 
-    if (!secure && capabilities.some((line) => line.toUpperCase().startsWith('STARTTLS'))) {
+    if (!secure) {
+      if (!capabilities.some((line) => line.toUpperCase().startsWith('STARTTLS'))) {
+        throw new Error('the server does not offer STARTTLS, and mail is not sent unencrypted; use smtps://');
+      }
       await session.command('STARTTLS', [220]);
       session.detach();
       const upgraded = tls({ socket, host, servername: host, ...options.tlsOptions });

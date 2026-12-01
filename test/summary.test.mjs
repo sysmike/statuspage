@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, dayKeys, dayView, dayViews, uptime, uptimeWindows } from '../scripts/lib/summary.mjs';
+import { overall } from '../site/overall.mjs';
 
 const day = (date, values = {}) => ({
   date,
@@ -96,4 +97,17 @@ test('history older than the window does not count towards the figures', () => {
   const keys = dayKeys(7, new Date('2026-03-30T00:00:00Z'));
   const daily = [day('2026-01-01', { checks: 100, down: 100 }), ...keys.map((date) => day(date, { checks: 10, up: 10 }))];
   assert.equal(uptimeWindows(daily, keys).week, 100);
+});
+
+test('the page as a whole is down only when everything checked is', () => {
+  const at = (...statuses) => overall(statuses.map((status) => ({ status })));
+  assert.equal(at('up', 'up'), 'up');
+  assert.equal(at('up', 'degraded'), 'degraded');
+  assert.equal(at('up', 'down', 'degraded'), 'partial');
+  assert.equal(at('down', 'down'), 'down');
+  // Never checked says nothing either way.
+  assert.equal(at('down', 'none'), 'down');
+  assert.equal(at('up', 'none'), 'up');
+  assert.equal(at('none'), 'none');
+  assert.equal(at(), 'none');
 });

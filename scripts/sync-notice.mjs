@@ -8,7 +8,7 @@
 
 import { load } from '../site/lang/i18n.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { api, repo } from './lib/github.mjs';
+import { api, closeIssue, keepIssue, repo, server } from './lib/github.mjs';
 import { notify } from './lib/notify.mjs';
 import { commitLink, findNotice, noticeBody } from './lib/update-notice.mjs';
 
@@ -21,7 +21,7 @@ const { notifications, site } = loadConfig(process.env.CONFIG_VARS, process.env.
 const { t } = await load(site.lang);
 const upstream = process.env.SYNC_UPSTREAM;
 const sha = process.env.SYNC_SHA;
-const syncUrl = `${process.env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions/workflows/sync.yml`;
+const syncUrl = `${server}/${repo}/actions/workflows/sync.yml`;
 
 // The issue it opened is among the open ones. A page has a handful at most, so
 // one page of them is plenty.
@@ -30,30 +30,17 @@ const notice = findNotice(open);
 
 if (mode === 'applied') {
   if (notice) {
-    await api(`/repos/${repo}/issues/${notice.number}/comments`, {
-      method: 'POST',
-      body: { body: t('issue.updateApplied', { commit: commitLink(upstream, sha) }) },
-    });
-    await api(`/repos/${repo}/issues/${notice.number}`, {
-      method: 'PATCH',
-      body: { state: 'closed', state_reason: 'completed' },
-    });
+    await closeIssue(notice.number, t('issue.updateApplied', { commit: commitLink(upstream, sha) }));
     console.log(`Closed #${notice.number}.`);
   }
 } else {
-  const body = noticeBody({ t, upstream, sha, syncUrl });
-  if (!notice) {
-    const created = await api(`/repos/${repo}/issues`, {
-      method: 'POST',
-      body: { title: t('issue.updateTitle'), body },
-    });
-    console.log(`Opened #${created.number}.`);
-  } else if (notice.body !== body) {
-    // A newer update has taken the waiting one's place. Edited rather than
-    // commented on, so the issue does not fill up with one comment a night.
-    await api(`/repos/${repo}/issues/${notice.number}`, { method: 'PATCH', body: { body } });
-    console.log(`Updated #${notice.number}.`);
-  }
+  // A newer update takes the waiting one's place in the same issue.
+  const { action, number } = await keepIssue(notice, {
+    title: t('issue.updateTitle'),
+    body: noticeBody({ t, upstream, sha, syncUrl }),
+  });
+  if (action === 'opened') console.log(`Opened #${number}.`);
+  if (action === 'updated') console.log(`Updated #${number}.`);
 
   // Unlike the issue, this is sent every night until the update is applied.
   const sent = await notify(

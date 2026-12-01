@@ -120,20 +120,26 @@ test('more than one script keeps its order', () => {
 test('the shell names the modules the page will import', () => {
   // Without these the browser finds each import only after parsing the one
   // before it, and the status request queues behind all of them.
-  assert.match(shell, /<link rel="modulepreload" href="lang\/i18n\.mjs" \/>/);
-  assert.match(shell, /<link rel="modulepreload" href="lang\/en\.mjs" \/>/);
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  const imported = [...app.matchAll(/from '\.\/([^']+)'/g)].map(([, path]) => path);
+  assert.ok(imported.length > 1);
+  for (const path of [...imported, 'lang/en.mjs']) {
+    assert.ok(shell.includes(`<link rel="modulepreload" href="${path}" />`), path);
+  }
 });
+
+const preloads = (html) => html.match(/modulepreload/g).length;
 
 test('a translated site names its own dictionary too', () => {
   const de = build({ lang: 'de', dir: 'ltr', t: german.t });
   assert.match(de, /<link rel="modulepreload" href="lang\/de\.mjs" \/>/);
   // After English, which it is laid over, and only once.
   assert.ok(de.indexOf('lang/en.mjs') < de.indexOf('lang/de.mjs'));
-  assert.equal(de.match(/modulepreload/g).length, 3);
+  assert.equal(preloads(de), preloads(shell) + 1);
 });
 
 test('an English site names no second dictionary', () => {
-  assert.equal(build().match(/modulepreload/g).length, 2);
+  assert.equal(preloads(build()), preloads(shell));
 });
 
 test('a shared link carries what a card is built from', () => {

@@ -206,7 +206,7 @@ export async function send(target, event, fetchImpl = fetch, t = english.t) {
 export async function notify(targets, event, { fetchImpl = fetch, log = console.log, t = english.t } = {}) {
   let sent = 0;
   for (const target of targets) {
-    if (!target.events.includes(event.status === 'up' ? 'up' : event.status)) continue;
+    if (!target.events.includes(event.status)) continue;
     try {
       await send(target, event, fetchImpl, t);
       sent += 1;

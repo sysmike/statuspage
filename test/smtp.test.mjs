@@ -5,8 +5,8 @@ import { buildMessage, dotStuff, encodeHeader, parseUrl, sendMail } from '../scr
 
 // A server that speaks just enough SMTP to record what a client says to it.
 // `replies` overrides what a given verb answers, which is how a rejection is
-// staged.
-function smtpServer({ capabilities = ['SIZE 10240000'], replies = {} } = {}) {
+// staged. It offers STARTTLS unless told otherwise, as a submission port does.
+function smtpServer({ capabilities = ['SIZE 10240000'], replies = {}, starttls = true } = {}) {
   const conversation = [];
   const server = createServer((socket) => {
     let inData = false;
@@ -41,9 +41,12 @@ function smtpServer({ capabilities = ['SIZE 10240000'], replies = {} } = {}) {
           continue;
         }
         if (verb === 'EHLO') {
-          const lines = ['250-mail.example.com', ...capabilities.map((c) => `250-${c}`)];
+          const offered = starttls ? ['STARTTLS', ...capabilities] : capabilities;
+          const lines = ['250-mail.example.com', ...offered.map((c) => `250-${c}`)];
           lines.push('250 HELP');
           socket.write(`${lines.join('\r\n')}\r\n`);
+        } else if (verb === 'STARTTLS') {
+          socket.write('220 2.0.0 Ready to start TLS\r\n');
         } else if (verb === 'DATA') {
           inData = true;
           socket.write('354 End data with <CR><LF>.<CR><LF>\r\n');
@@ -56,7 +59,7 @@ function smtpServer({ capabilities = ['SIZE 10240000'], replies = {} } = {}) {
           socket.write('235 2.7.0 Authentication successful\r\n');
         } else if (/^[A-Za-z0-9+/=]+$/.test(line) && !verb.includes(':')) {
           // A base64 line during AUTH LOGIN: username first, then password.
-          const seen = conversation.filter((entry) => /^[A-Za-z0-9+/=]+$/.test(entry.line)).length;
+          const seen = conversation.length - conversation.findIndex((entry) => entry.line === 'AUTH LOGIN') - 1;
           socket.write(seen === 1 ? '334 UGFzc3dvcmQ6\r\n' : '235 2.7.0 Authentication successful\r\n');
         } else {
           socket.write('250 2.1.0 Ok\r\n');
@@ -70,6 +73,15 @@ function smtpServer({ capabilities = ['SIZE 10240000'], replies = {} } = {}) {
   return { server, conversation, started, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
+// Stands in for the TLS upgrade: the test server speaks plain text either way,
+// so the socket carries on as it is once the handshake has "completed".
+const upgrade = {
+  tls: ({ socket }) => {
+    setImmediate(() => socket.emit('secureConnect'));
+    return socket;
+  },
+};
+
 const message = {
   from: 'status@example.com',
   to: ['ops@example.com'],
@@ -80,21 +92,21 @@ const message = {
 test('a message is handed over in the right order', async () => {
   const smtp = smtpServer();
   const port = await smtp.started;
-  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message });
+  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message }, upgrade);
   await smtp.close();
 
   assert.deepEqual(
     smtp.conversation.map((entry) => entry.verb),
-    ['EHLO', 'MAIL', 'RCPT', 'DATA', 'MESSAGE', 'QUIT'],
+    ['EHLO', 'STARTTLS', 'EHLO', 'MAIL', 'RCPT', 'DATA', 'MESSAGE', 'QUIT'],
   );
-  assert.match(smtp.conversation[1].line, /^MAIL FROM:<status@example\.com>$/);
-  assert.match(smtp.conversation[2].line, /^RCPT TO:<ops@example\.com>$/);
+  assert.match(smtp.conversation[3].line, /^MAIL FROM:<status@example\.com>$/);
+  assert.match(smtp.conversation[4].line, /^RCPT TO:<ops@example\.com>$/);
 });
 
 test('every recipient gets its own RCPT', async () => {
   const smtp = smtpServer();
   const port = await smtp.started;
-  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message, to: ['a@example.com', 'b@example.com'] });
+  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message, to: ['a@example.com', 'b@example.com'] }, upgrade);
   await smtp.close();
 
   const rcpt = smtp.conversation.filter((entry) => entry.verb === 'RCPT').map((entry) => entry.line);
@@ -105,7 +117,7 @@ test('every recipient gets its own RCPT', async () => {
 test('AUTH PLAIN is used where the server offers it', async () => {
   const smtp = smtpServer({ capabilities: ['AUTH PLAIN LOGIN'] });
   const port = await smtp.started;
-  await sendMail({ url: `smtp://user%40example.com:s3cr3t@127.0.0.1:${port}`, ...message });
+  await sendMail({ url: `smtp://user%40example.com:s3cr3t@127.0.0.1:${port}`, ...message }, upgrade);
   await smtp.close();
 
   const auth = smtp.conversation.find((entry) => entry.verb === 'AUTH');
@@ -116,7 +128,7 @@ test('AUTH PLAIN is used where the server offers it', async () => {
 test('AUTH LOGIN is used where PLAIN is not offered', async () => {
   const smtp = smtpServer({ capabilities: ['AUTH LOGIN'] });
   const port = await smtp.started;
-  await sendMail({ url: `smtp://user:pass@127.0.0.1:${port}`, ...message });
+  await sendMail({ url: `smtp://user:pass@127.0.0.1:${port}`, ...message }, upgrade);
   await smtp.close();
 
   const lines = smtp.conversation.map((entry) => entry.line);
@@ -125,10 +137,33 @@ test('AUTH LOGIN is used where PLAIN is not offered', async () => {
   assert.ok(lines.includes(Buffer.from('pass').toString('base64')));
 });
 
+test('a server that offers no STARTTLS gets neither the password nor the message', async () => {
+  const smtp = smtpServer({ starttls: false, capabilities: ['AUTH PLAIN LOGIN'] });
+  const port = await smtp.started;
+  await assert.rejects(
+    sendMail({ url: `smtp://user:hunter2@127.0.0.1:${port}`, ...message }, upgrade),
+    /does not offer STARTTLS, and mail is not sent unencrypted/,
+  );
+  await smtp.close();
+  assert.deepEqual(
+    smtp.conversation.map((entry) => entry.verb),
+    ['EHLO'],
+  );
+});
+
+test('the login waits for the connection to be encrypted', async () => {
+  const smtp = smtpServer({ capabilities: ['AUTH PLAIN'] });
+  const port = await smtp.started;
+  await sendMail({ url: `smtp://user:pass@127.0.0.1:${port}`, ...message }, upgrade);
+  await smtp.close();
+  const verbs = smtp.conversation.map((entry) => entry.verb);
+  assert.ok(verbs.indexOf('STARTTLS') < verbs.indexOf('AUTH'));
+});
+
 test('a server without credentials is not asked to authenticate', async () => {
   const smtp = smtpServer();
   const port = await smtp.started;
-  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message });
+  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message }, upgrade);
   await smtp.close();
   assert.equal(smtp.conversation.some((entry) => entry.verb === 'AUTH'), false);
 });
@@ -137,7 +172,7 @@ test('a rejected recipient fails the send without naming the password', async ()
   const smtp = smtpServer({ replies: { RCPT: '550 5.1.1 <ops@example.com>: Recipient address rejected' } });
   const port = await smtp.started;
   await assert.rejects(
-    sendMail({ url: `smtp://user:hunter2@127.0.0.1:${port}`, ...message }),
+    sendMail({ url: `smtp://user:hunter2@127.0.0.1:${port}`, ...message }, upgrade),
     (error) => {
       assert.match(error.message, /RCPT rejected: 550/);
       assert.doesNotMatch(error.message, /hunter2/);
@@ -150,14 +185,14 @@ test('a rejected recipient fails the send without naming the password', async ()
 test('a refused login fails the send', async () => {
   const smtp = smtpServer({ capabilities: ['AUTH PLAIN'], replies: { AUTH: '535 5.7.8 Authentication credentials invalid' } });
   const port = await smtp.started;
-  await assert.rejects(sendMail({ url: `smtp://user:wrong@127.0.0.1:${port}`, ...message }), /AUTH rejected: 535/);
+  await assert.rejects(sendMail({ url: `smtp://user:wrong@127.0.0.1:${port}`, ...message }, upgrade), /AUTH rejected: 535/);
   await smtp.close();
 });
 
 test('the message carries the headers a server expects', async () => {
   const smtp = smtpServer();
   const port = await smtp.started;
-  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message, subject: '🔴 Database is down' });
+  await sendMail({ url: `smtp://127.0.0.1:${port}`, ...message, subject: '🔴 Database is down' }, upgrade);
   await smtp.close();
 
   const sent = smtp.conversation.find((entry) => entry.verb === 'MESSAGE').line;

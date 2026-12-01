@@ -3,12 +3,11 @@
 // workflow, which is not one it can report on: a held run does nothing.
 
 import { load } from '../site/lang/i18n.mjs';
-import { api, repo } from './lib/github.mjs';
+import { api, closeIssue, keepIssue, repo, server } from './lib/github.mjs';
 import { HELD_MARKER, heldBody, heldSince } from './lib/held.mjs';
 import { findWorkflowIssue } from './lib/issues.mjs';
 
 const { t } = await load(process.env.SITE_LANG);
-const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
 
 const { workflows } = await api(`/repos/${repo}/actions/workflows?per_page=100`);
 const held = [];
@@ -26,19 +25,12 @@ for (const workflow of workflows) {
 const notice = findWorkflowIssue(await api(`/repos/${repo}/issues?state=open&per_page=100`), HELD_MARKER);
 
 if (held.length) {
-  const body = heldBody({ t, held });
-  if (!notice) {
-    const created = await api(`/repos/${repo}/issues`, { method: 'POST', body: { title: t('issue.heldTitle'), body } });
-    console.log(`Held: ${held.map((item) => item.name).join(', ')}. Opened #${created.number}.`);
-  } else if (notice.body !== body) {
-    await api(`/repos/${repo}/issues/${notice.number}`, { method: 'PATCH', body: { body } });
-    console.log(`Held: ${held.map((item) => item.name).join(', ')}. Updated #${notice.number}.`);
-  } else {
-    console.log(`Held: ${held.map((item) => item.name).join(', ')}. #${notice.number} already says so.`);
-  }
+  const names = held.map((item) => item.name).join(', ');
+  const { action, number } = await keepIssue(notice, { title: t('issue.heldTitle'), body: heldBody({ t, held }) });
+  const outcome = { opened: `Opened #${number}`, updated: `Updated #${number}`, unchanged: `#${number} already says so` };
+  console.log(`Held: ${names}. ${outcome[action]}.`);
 } else if (notice) {
-  await api(`/repos/${repo}/issues/${notice.number}/comments`, { method: 'POST', body: { body: t('issue.heldCleared') } });
-  await api(`/repos/${repo}/issues/${notice.number}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'completed' } });
+  await closeIssue(notice.number, t('issue.heldCleared'));
   console.log(`Nothing is held. Closed #${notice.number}.`);
 } else {
   console.log('Nothing is held.');
