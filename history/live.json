@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-18T13:00:23.974Z",
+  "generatedAt": "2026-12-18T13:30:17.851Z",
   "monitors": {
     "home": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
+      "lastCheck": "2026-12-18T13:30:14Z",
       "lastMs": 0,
       "lastCode": 0,
       "since": "2026-09-12T21:13:25Z",
@@ -32,7 +32,7 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
           "avg": 0
@@ -41,7 +41,7 @@
     },
     "pangolin": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
+      "lastCheck": "2026-12-18T13:30:14Z",
       "lastMs": 0,
       "lastCode": 0,
       "since": "2026-09-12T21:13:25Z",
@@ -70,7 +70,7 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
           "avg": 0
@@ -79,8 +79,8 @@
     },
     "backupmx": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 939,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 951,
       "lastCode": 200,
       "since": "2026-12-02T19:00:12Z",
       "uptime": {
@@ -108,17 +108,17 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 881
+          "avg": 883
         }
       ]
     },
     "blog": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 807,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 847,
       "lastCode": 200,
       "since": "2026-10-26T18:30:10Z",
       "uptime": {
@@ -146,17 +146,17 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 769
+          "avg": 772
         }
       ]
     },
     "mail": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 767,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 948,
       "lastCode": 200,
       "since": "2026-11-07T13:00:09Z",
       "uptime": {
@@ -184,16 +184,16 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 821
+          "avg": 825
         }
       ]
     },
     "minecraft": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
+      "lastCheck": "2026-12-18T13:30:14Z",
       "lastMs": 0,
       "lastCode": 0,
       "since": "2026-09-13T12:57:48Z",
@@ -222,7 +222,7 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
           "avg": 0
@@ -231,8 +231,8 @@
     },
     "teamspeak": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 665,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 552,
       "lastCode": 0,
       "since": "2026-10-26T18:30:10Z",
       "uptime": {
@@ -260,17 +260,17 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 466
+          "avg": 469
         }
       ]
     },
     "umami": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 1078,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 1230,
       "lastCode": 200,
       "since": "2026-10-26T18:30:10Z",
       "uptime": {
@@ -298,17 +298,17 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 961
+          "avg": 970
         }
       ]
     },
     "vcard": {
       "status": "up",
-      "lastCheck": "2026-12-18T13:00:20Z",
-      "lastMs": 1236,
+      "lastCheck": "2026-12-18T13:30:14Z",
+      "lastMs": 1333,
       "lastCode": 200,
       "since": "2026-10-26T18:30:10Z",
       "uptime": {
@@ -336,10 +336,10 @@
         {
           "date": "2026-12-18",
           "state": "up",
-          "checks": 29,
+          "checks": 30,
           "down": 0,
           "degraded": 0,
-          "avg": 1127
+          "avg": 1134
         }
       ]
     }
