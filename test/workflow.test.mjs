@@ -83,6 +83,26 @@ test('a sync that leaves the page up to date closes the waiting-update issue', (
   assert.match(step, /run: node scripts\/sync-notice\.mjs applied/);
 });
 
+test('every secret a workflow passes on is named', () => {
+  // Handing a script the whole secrets context is what a workflow that steals
+  // credentials does. GitHub held Uptime over what appears to be that, and
+  // nothing was checked for five days.
+  const pages = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  for (const [name, workflow] of Object.entries({ uptime, pages, sync: syncWorkflow })) {
+    assert.doesNotMatch(workflow, /toJSON\(\s*secrets\s*\)|secrets: inherit/i, name);
+    // A step given the variables is one that reads the configuration.
+    const steps = workflow.match(/CONFIG_VARS: .*\n.*/g);
+    assert.ok(steps.length, name);
+    for (const step of steps) assert.match(step, /STILLUP_SECRETS: \$\{\{ secrets\.STILLUP_SECRETS \}\}/, name);
+  }
+
+  // A called workflow gets only what its caller hands it.
+  assert.match(pages, /workflow_call:\n {4}secrets:\n {6}STILLUP_SECRETS:\n/);
+  for (const caller of [uptime, syncWorkflow]) {
+    assert.match(caller, /pages\.yml\n( {4}#.*\n)* {4}secrets:\n {6}STILLUP_SECRETS: \$\{\{ secrets\.STILLUP_SECRETS \}\}/);
+  }
+});
+
 test('the watch is small enough to stay as it is', () => {
   // A changed workflow file is what GitHub holds, and a held watch reports
   // nothing — so everything it does is in a script, and it is given no secret.

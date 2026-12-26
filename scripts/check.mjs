@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { connect } from 'node:net';
 import { promisify } from 'node:util';
 import { due, endpoint, peerCertificate } from './lib/cert.mjs';
-import { loadConfig, redact, statusMatches } from './lib/config.mjs';
+import { configFromEnv, redact, requireMonitors, statusMatches } from './lib/config.mjs';
 import { appendResult } from './lib/history.mjs';
 import { readJson, writeJson } from './lib/json.mjs';
 
@@ -124,10 +124,11 @@ async function check(monitor) {
   return last;
 }
 
-const { monitors, certWarnDays } = loadConfig(process.env.CONFIG_VARS, process.env.CONFIG_SECRETS);
+const { monitors, certWarnDays } = configFromEnv();
+requireMonitors(monitors, readJson(new URL('../history/state.json', import.meta.url), {}));
 const CERTS_FILE = new URL('../history/certs.json', import.meta.url);
 if (monitors.length === 0) {
-  console.log('No MONITOR_* variables configured.');
+  console.log('No monitors configured.');
 }
 
 const timestamp = new Date().toISOString().replace(/\.\d+Z$/, 'Z');

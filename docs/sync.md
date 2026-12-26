@@ -53,6 +53,28 @@ once more: if GitHub has held a run, approve it there. A hold that shows up
 later, such as Sync's own the next night, is reported by the **Watch**
 workflow, which keeps an issue open for as long as anything is held.
 
+### Moving separate secrets into STILLUP_SECRETS
+
+Private monitors and notification targets used to be a secret each. They now
+live together in one, `STILLUP_SECRETS`, because passing every secret to a
+script without naming it is what GitHub's check for malicious workflows appears
+to look for, and a held Uptime checks nothing. If your page has `MONITOR_*`,
+`NOTIFY_*` or `GROUP_*` secrets:
+
+1. **Create `STILLUP_SECRETS`** as described under
+   [Private monitors](../README.md#private-monitors). Keep each name as it is,
+   since the monitor's history goes by it. This is safe to do ahead of time:
+   nothing reads it before the update.
+2. **Run Sync** from the Actions tab, and approve a held run if there is one.
+   This one run still sees the old secrets, and warns about any that
+   `STILLUP_SECRETS` does not have.
+3. **Run Uptime**, check that every monitor is on the page, and delete the old
+   secrets. Leave `SYNC_TOKEN`.
+
+With no monitor left to check, Uptime and Pages fail and the page stays as it
+was. A page that also has monitors in variables carries on with those, so for it
+the warning in step 2 is the only sign that one was left behind.
+
 ## Keep it public
 
 The page reads `history/live.json` from `raw.githubusercontent.com` to refresh

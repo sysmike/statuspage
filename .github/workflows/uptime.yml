@@ -31,14 +31,14 @@ jobs:
       - name: Run checks
         env:
           CONFIG_VARS: ${{ toJSON(vars) }}
-          CONFIG_SECRETS: ${{ toJSON(secrets) }}
+          STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}
         run: node scripts/check.mjs
 
       - name: Update incidents
         id: incidents
         env:
           CONFIG_VARS: ${{ toJSON(vars) }}
-          CONFIG_SECRETS: ${{ toJSON(secrets) }}
+          STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/incidents.mjs
 
@@ -90,5 +90,6 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
-    # Monitors may be defined as secrets, which the build needs to name them.
-    secrets: inherit
+    # Private monitors are in here, which the build needs to name them.
+    secrets:
+      STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}

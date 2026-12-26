@@ -107,7 +107,7 @@ function incidents(dir, server, status) {
   const env = {
     ...process.env,
     CONFIG_VARS: JSON.stringify({ MONITOR_MAIL: JSON.stringify({ url: 'https://mail.example.com', name: 'Mailserver' }) }),
-    CONFIG_SECRETS: '{}',
+    STILLUP_SECRETS: '',
     GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`,
     GITHUB_REPOSITORY: 'acme/status',
     GITHUB_TOKEN: 'token',

@@ -1,7 +1,7 @@
 // Sends an outage or a recovery to the places a repository has configured.
 //
-// A target is a NOTIFY_<NAME> variable, or secret for anything carrying a
-// token, and says which kind it is.
+// A target is a NOTIFY_<NAME> variable, or an entry in STILLUP_SECRETS for
+// anything carrying a token, and says which kind it is.
 //
 // Everything a receiver reads comes from the dictionary the page uses, so a
 // site set to a language sounds like itself in chat as well. `t` defaults to

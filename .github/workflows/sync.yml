@@ -52,7 +52,7 @@ jobs:
         if: steps.sync.outputs.workflows == 'true' && github.event_name == 'schedule'
         env:
           CONFIG_VARS: ${{ toJSON(vars) }}
-          CONFIG_SECRETS: ${{ toJSON(secrets) }}
+          STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}
           SYNC_UPSTREAM: ${{ vars.SYNC_UPSTREAM || 'sysmike/stillup' }}
           SYNC_SHA: ${{ steps.sync.outputs.upstream_sha }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -107,7 +107,7 @@ jobs:
         if: steps.hold.outputs.held != 'true'
         env:
           CONFIG_VARS: ${{ toJSON(vars) }}
-          CONFIG_SECRETS: ${{ toJSON(secrets) }}
+          STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}
           SYNC_UPSTREAM: ${{ vars.SYNC_UPSTREAM || 'sysmike/stillup' }}
           SYNC_SHA: ${{ steps.sync.outputs.upstream_sha }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -125,4 +125,5 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
-    secrets: inherit
+    secrets:
+      STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}

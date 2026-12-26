@@ -1,17 +1,19 @@
 // Reads monitor and site configuration out of GitHub Actions variables and
 // secrets.
 //
-// Every monitor is its own repository variable named MONITOR_<SLUG>. The value
+// Every monitor is its own repository variable named MONITOR_<SLUG>, or an entry
+// of that name in the STILLUP_SECRETS secret, see secrets.mjs. The value
 // is either a bare URL or a JSON object with per-monitor options. An http(s)
 // URL is requested, a tcp://host:port URL is checked by opening a connection,
 // a ping://host URL is checked with an ICMP echo, and a dummy:// URL is
 // reported up without anything being checked. A monitor
-// defined as a secret instead of a variable is private by default: its URL is
+// defined in the secret instead of a variable is private by default: its URL is
 // kept out of the published site and out of incident issues.
 
 import { LANGUAGES } from '../../site/lang/i18n.mjs';
 import { DEFAULT_MONITORS_HEADING, DEFAULT_WINDOW_HEADING, MAINTENANCE_LABEL } from './issues.mjs';
 import { TARGET_TYPES } from './notify.mjs';
+import { jsonFault, maskSecrets, parseSecrets, secretsFromEnv } from './secrets.mjs';
 
 const MONITOR_PREFIX = 'MONITOR_';
 const GROUP_PREFIX = 'GROUP_';
@@ -43,14 +45,14 @@ function titleize(slug) {
     .join(' ');
 }
 
-function parseValue(name, raw) {
+function parseValue(name, raw, secret) {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('{')) {
     try {
       return JSON.parse(trimmed);
     } catch (error) {
-      throw new Error(`Variable ${name} is not valid JSON: ${error.message}`);
+      throw new Error(`Variable ${name} is not valid JSON: ${secret ? jsonFault(error) : error.message}`);
     }
   }
   return { url: trimmed };
@@ -181,19 +183,39 @@ function language(value) {
   return lang;
 }
 
-// `vars` and `secrets` are the JSON serializations of the Actions contexts of
-// the same name.
+// What a workflow step is given: the `vars` context as CONFIG_VARS, and the
+// STILLUP_SECRETS secret. Masked before anything is read, so an error about a
+// value cannot print it.
+export function configFromEnv(env = process.env) {
+  const secrets = secretsFromEnv(env);
+  maskSecrets(secrets, env);
+  return loadConfig(env.CONFIG_VARS, JSON.stringify(secrets));
+}
+
+// A page that has checked monitors before and now has none has lost its
+// configuration, most likely because its secrets were never moved into
+// STILLUP_SECRETS. Going on would check nothing, successfully, and publish an
+// empty page.
+export function requireMonitors(monitors, state) {
+  if (monitors.length || !Object.keys(state).length) return;
+  throw new Error(
+    'No monitor is configured, but history/ has some. Private monitors belong in the STILLUP_SECRETS secret, see "Private monitors" in the README',
+  );
+}
+
+// `varsJson` is the JSON serialization of the Actions `vars` context,
+// `secretsJson` the value of STILLUP_SECRETS.
 export function loadConfig(varsJson, secretsJson) {
   const vars = JSON.parse(varsJson || '{}');
-  const secrets = JSON.parse(secretsJson || '{}');
-  // Monitors, groups and notification targets can each be either, and a secret
-  // wins over a variable of the same name.
+  const secrets = parseSecrets(secretsJson);
+  // Monitors, groups and notification targets can each be either, and the
+  // secret wins over a variable of the same name.
   const entries = Object.entries({ ...vars, ...secrets });
   const monitors = [];
 
   for (const [name, raw] of entries) {
     if (!name.startsWith(MONITOR_PREFIX)) continue;
-    const parsed = parseValue(name, raw);
+    const parsed = parseValue(name, raw, Object.hasOwn(secrets, name));
     if (!parsed) continue;
     if (!parsed.url) throw new Error(`Variable ${name} has no url`);
 
@@ -248,7 +270,7 @@ export function loadConfig(varsJson, secretsJson) {
   const notifications = [];
   for (const [name, raw] of entries) {
     if (!name.startsWith(NOTIFY_PREFIX)) continue;
-    const parsed = parseValue(name, raw);
+    const parsed = parseValue(name, raw, Object.hasOwn(secrets, name));
     if (!parsed) continue;
     if (!parsed.url) throw new Error(`Variable ${name} has no url`);
 

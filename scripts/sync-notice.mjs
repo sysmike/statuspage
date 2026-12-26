@@ -7,7 +7,7 @@
 //   node scripts/sync-notice.mjs applied   close the issue, if one is open
 
 import { load } from '../site/lang/i18n.mjs';
-import { loadConfig } from './lib/config.mjs';
+import { configFromEnv } from './lib/config.mjs';
 import { api, closeIssue, keepIssue, repo, server } from './lib/github.mjs';
 import { notify } from './lib/notify.mjs';
 import { commitLink, findNotice, noticeBody } from './lib/update-notice.mjs';
@@ -17,7 +17,7 @@ if (mode !== 'waiting' && mode !== 'applied') {
   throw new Error(`Usage: sync-notice.mjs waiting|applied, not "${mode ?? ''}"`);
 }
 
-const { notifications, site } = loadConfig(process.env.CONFIG_VARS, process.env.CONFIG_SECRETS);
+const { notifications, site } = configFromEnv();
 const { t } = await load(site.lang);
 const upstream = process.env.SYNC_UPSTREAM;
 const sha = process.env.SYNC_SHA;

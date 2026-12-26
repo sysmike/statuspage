@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from '../site/lang/i18n.mjs';
 import { overall } from '../site/overall.mjs';
-import { loadConfig } from './lib/config.mjs';
+import { configFromEnv, requireMonitors } from './lib/config.mjs';
 import { atom } from './lib/feed.mjs';
 import { RAW_DAYS, readDaily, readRaw } from './lib/history.mjs';
 import { readJson } from './lib/json.mjs';
@@ -20,11 +20,9 @@ const DAYS = 90;
 // Empty outside Actions, where the links that need it are left out.
 const repository = process.env.GITHUB_REPOSITORY || '';
 
-const { site, groups, monitors, incidents: incidentSettings, staleAfter, certWarnDays } = loadConfig(
-  process.env.CONFIG_VARS,
-  process.env.CONFIG_SECRETS,
-);
+const { site, groups, monitors, incidents: incidentSettings, staleAfter, certWarnDays } = configFromEnv();
 const state = readJson(join(ROOT, 'history/state.json'), {});
+requireMonitors(monitors, state);
 const certs = readJson(join(ROOT, 'history/certs.json'), {});
 const incidents = readJson(join(ROOT, 'history/incidents.json'), []);
 const keys = dayKeys(DAYS);

@@ -79,7 +79,7 @@ function run(server, mode, sha) {
     SYNC_UPSTREAM: 'sysmike/stillup',
     SYNC_SHA: sha,
     CONFIG_VARS: JSON.stringify({ SITE_TITLE: 'Acme Status' }),
-    CONFIG_SECRETS: '{}',
+    STILLUP_SECRETS: '',
   };
   return new Promise((resolve, reject) =>
     execFile(process.execPath, [SCRIPT, mode], { env }, (error, stdout, stderr) =>

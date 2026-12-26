@@ -2,6 +2,9 @@ name: Pages
 
 on:
   workflow_call:
+    secrets:
+      STILLUP_SECRETS:
+        required: false
   workflow_dispatch:
   # The page refreshes status, uptime and the newest bars from history/live.json
   # on its own, and an outage deploys immediately from the Uptime workflow. This
@@ -43,7 +46,7 @@ jobs:
       - name: Build site
         env:
           CONFIG_VARS: ${{ toJSON(vars) }}
-          CONFIG_SECRETS: ${{ toJSON(secrets) }}
+          STILLUP_SECRETS: ${{ secrets.STILLUP_SECRETS }}
         run: node scripts/build.mjs
 
       - uses: actions/configure-pages@v6

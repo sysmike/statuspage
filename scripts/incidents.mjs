@@ -8,7 +8,7 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { load } from '../site/lang/i18n.mjs';
 import { warning } from './lib/cert.mjs';
-import { loadConfig } from './lib/config.mjs';
+import { configFromEnv } from './lib/config.mjs';
 import { api, closeIssue, ensureLabel, repo } from './lib/github.mjs';
 import {
   MAINTENANCE_LABEL,
@@ -44,10 +44,7 @@ const COMMENT_LENGTH = 800;
 const COMMENT_PAGE = 100;
 const COMMENT_PAGES = 3;
 
-const { incidents: settings, monitors, notifications, site, certWarnDays } = loadConfig(
-  process.env.CONFIG_VARS,
-  process.env.CONFIG_SECRETS,
-);
+const { incidents: settings, monitors, notifications, site, certWarnDays } = configFromEnv();
 // What this workflow writes is read on the page beside what the page writes
 // itself, so both come from the same dictionary.
 const { t, duration } = await load(site.lang);
